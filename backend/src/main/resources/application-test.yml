@@ -1,0 +1,10 @@
+# Overrides used by Testcontainers-backed integration tests
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+scheduler:
+  worker:
+    poll-interval-ms: 100

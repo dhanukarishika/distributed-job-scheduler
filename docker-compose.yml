@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scheduler
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: scheduler
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scheduler"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # API instance - handles REST + WebSocket traffic. Also runs its own
+  # small worker pool, since every node in this architecture is both an
+  # API server and a worker (see docs/design-decisions.md).
+  api:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: scheduler
+      DB_USER: scheduler
+      DB_PASSWORD: scheduler
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WORKER_NAME: api-node-1
+      WORKER_CONCURRENCY: 5
+      JWT_SECRET: docker-compose-dev-secret-change-in-production-min-256-bits
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Dedicated worker node - pure job execution, no inbound traffic.
+  # Demonstrates horizontal worker scaling: add more of these to
+  # increase throughput without touching the API layer.
+  worker-1:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: scheduler
+      DB_USER: scheduler
+      DB_PASSWORD: scheduler
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WORKER_NAME: worker-node-1
+      WORKER_CONCURRENCY: 10
+      JWT_SECRET: docker-compose-dev-secret-change-in-production-min-256-bits
+      SERVER_PORT: 8081
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - api
+    environment:
+      VITE_API_BASE_URL: http://localhost:8080
+    ports:
+      - "5173:80"
+
+volumes:
+  pgdata:

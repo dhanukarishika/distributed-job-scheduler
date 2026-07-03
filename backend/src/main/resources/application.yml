@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: distributed-job-scheduler
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:scheduler}
+    username: ${DB_USER:scheduler}
+    password: ${DB_PASSWORD:scheduler}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+  jpa:
+    hibernate:
+      ddl-auto: validate   # schema is owned by Flyway, not Hibernate
+    properties:
+      hibernate:
+        jdbc.batch_size: 25
+        order_inserts: true
+        order_updates: true
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+scheduler:
+  worker:
+    name: ${WORKER_NAME:worker-${random.uuid}}
+    concurrency: ${WORKER_CONCURRENCY:5}
+    poll-interval-ms: ${WORKER_POLL_INTERVAL_MS:500}
+    heartbeat-interval-ms: ${WORKER_HEARTBEAT_INTERVAL_MS:10000}
+    reclaim-interval-ms: ${WORKER_RECLAIM_INTERVAL_MS:15000}
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-this-in-production-to-a-long-random-secret-key-min-256-bits}
+      expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    com.scheduler: INFO
+    org.hibernate.SQL: WARN
